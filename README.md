@@ -151,10 +151,30 @@ All C and Thumb-2 assembly sources are in [`src/`](src/):
 
 ---
 
+## Companion App — Stadia Studio TV (Android TV)
+
+Native zero-Gradle Android TV companion app (`com.stadiastudio.tv`, ~41 KB) in [`android-tv-app/`](android-tv-app/), inspired by [`wizardwiener/StadiaRumble`](https://github.com/wizardwiener/StadiaRumble):
+- Real-time vector controller visualizer, `L2`/`R2` bars, and 36-sector stick circularity radar.
+- Dual-motor rumble test (`0xA6 0x5A` direct pulse + `VibratorManager` fallback) and live Battery % (`0x180F`).
+- Live **Hardware Tuning** (`0xA5 0x5A`) for LED mode, global USB+BLE rumble gain (`0–100%`), stick curve, Xbox ↔ Nintendo layout swap, and per-button Turbo.
+- Multi-controller `Switch Pad` button with strict per-MAC `/dev/hidrawX` (`HID_UNIQ`) isolation on rooted Android TV 12.
+
+```bash
+cd android-tv-app
+chmod +x build.sh && ./build.sh
+adb install -r StadiaStudioTV.apk
+adb shell pm grant com.stadiastudio.tv android.permission.BLUETOOTH_CONNECT
+```
+
+See [`android-tv-app/README.md`](android-tv-app/README.md) for full details and build variables.
+
+---
+
 ## Credits & Disclaimer
+- Upstream firmware mod base: [`kleinerluki/stadia-xbox-v4-mod`](https://github.com/kleinerluki/stadia-xbox-v4-mod)
 - Base Xbox firmware & Windows tools: [`wxl0055/stadia-xbox-controller-firmware`](https://github.com/wxl0055/stadia-xbox-controller-firmware), [`wxl0055/stadia-fuse-tool`](https://github.com/wxl0055/stadia-fuse-tool), [`wxl0055/stadia-xbox-flasher`](https://github.com/wxl0055/stadia-xbox-flasher)
-- Android 12 / Android TV BLE reconnect fix (PR #1): [`@knives69`](https://github.com/knives69)
-- Hardware Turbo, stick sensitivity curves, USB+BLE rumble intensity scaling (`haptics_set_v4` + `ble_rumble_v4`), Xbox ↔ Nintendo layout swap, and `0xA5/0xA6 0x5A` Studio BLE control protocol: [`@knives69`](https://github.com/knives69) *(feature ideas inspired by [`wizardwiener/StadiaRumble`](https://github.com/wizardwiener/StadiaRumble), implemented from scratch in ARM Thumb-2 C)*
+- Windows companion studio & feature inspiration (UI design, dual-motor test, circularity radar, Turbo, stick curves, rumble gain): [`wizardwiener/StadiaRumble`](https://github.com/wizardwiener/StadiaRumble) *(derived from [`aisk/WinStadia`](https://github.com/aisk/WinStadia))*
+- Android 12 / Android TV BLE reconnect fix (PR #1), `v4.6-studio` hardware features (`0xA5/0xA6 0x5A` control channel, Turbo, stick curves, USB+BLE rumble gain, Xbox ↔ Nintendo swap), and **Stadia Studio TV** Android TV port: [`@knives69`](https://github.com/knives69) & **Antigravity (Orchestrator Neon High)**
 - Tesla connect-only advertising reconnect fix (Issue #2): [`@audioslayer`](https://github.com/audioslayer)
 - Stock firmware archive used for reverse-engineering reference: [`uchks/StadiaFW`](https://github.com/uchks/StadiaFW)
 - Our original patcher & C/ASM source code in this repository is MIT-licensed. The underlying `v2.3-final.bin` firmware remains subject to its own non-commercial license and is not redistributed here. Flashing custom firmware is at your own risk.
