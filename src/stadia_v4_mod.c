@@ -4,6 +4,7 @@
 #define FW_GET_MS_ADDR          0x600d3619u
 #define FW_LED_SET_SOLID_ADDR   0x600d8d5bu
 #define FW_BATT_UPDATE_ADDR     0x6007ffd1u
+#define FW_HAPTICS_SET_ADDR     0x60058aa9u
 #define V23_USB_SEND_INPUT_ADDR 0x60142281u
 #define V23_BLE_SEND_INPUT_ADDR 0x601423b1u
 
@@ -19,6 +20,7 @@
 typedef uint32_t (*fw_get_ms_fn)(void);
 typedef uint32_t (*fw_led_set_solid_fn)(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint32_t w);
 typedef void     (*fw_batt_update_fn)(void *batt_srv);
+typedef uint32_t (*fw_haptics_set_fn)(const uint8_t *buf, uint32_t len);
 typedef uint32_t (*v23_usb_send_fn)(void *handle, uint32_t ep, const uint8_t *data, uint32_t len);
 typedef uint32_t (*v23_ble_send_fn)(void *hid_srv, void *report_obj);
 
@@ -49,8 +51,19 @@ typedef struct {
     uint8_t  asst_prev;
     uint8_t  asst_moved;
     uint8_t  combo_prev;
-    uint8_t  pad[10];
+    uint8_t  rumble_level;     /* 0=100%, 1=60%, 2=30%, 3=0% (OFF) */
+    uint8_t  stick_curve;      /* 0=Linear, 1=Smooth (50/50), 2=Aggressive (Quadratic) */
+    uint8_t  nintendo_swap;    /* 0=Xbox (A/B/X/Y), 1=Nintendo (B/A/Y/X) */
+    uint8_t  turbo_mask;       /* Bitmask over rep[3] & 0x7e (A/B/X/Y/LB/RB) */
+    uint8_t  prev_combo_dpad;
+    uint8_t  prev_combo_btns;
+    uint8_t  prev_combo_menu;
+    uint8_t  fb_r;
+    uint8_t  fb_a;
+    uint8_t  fb_w;
 } v4_state_t;
+
+_Static_assert(sizeof(v4_state_t) == 48u, "v4_state_t must remain 48 bytes");
 
 /* 16-byte battery cache at 0x2002a9f0..0x2002a9ff (populated by battery_poll_v4 at boot & every poll) */
 typedef struct {
@@ -146,8 +159,40 @@ static v4_state_t *get_state(uint32_t now) {
         st->last_r = 0xffu;
         st->last_a = 0xffu;
         st->last_w = 0xffu;
+        st->prev_combo_dpad = 8u;
     }
     return st;
+}
+
+static void v4_trigger_fb(v4_state_t *st, uint32_t now, uint8_t r, uint8_t a, uint8_t w) {
+    st->fb_r = r;
+    st->fb_a = a;
+    st->fb_w = w;
+    st->feedback_until_ms = now + 260u;
+    if (st->feedback_until_ms == 0u) {
+        st->feedback_until_ms = 1u;
+    }
+    st->batt_until_ms = 0u;
+    st->led_initialized = 0u;
+}
+
+/* Integer-only stick sensitivity curve (0=Linear, 1=Smooth 50/50 quadratic, 2=Aggressive quadratic) */
+static uint8_t v4_apply_curve(uint8_t raw, uint8_t mode) {
+    if (mode == 0u) {
+        return raw;
+    }
+    int32_t d = (int32_t)raw - 128;
+    int32_t ad = (d < 0) ? -d : d;
+    int32_t q = (d * ad) / 127;
+    int32_t out = (mode == 1u) ? ((d + q) / 2) : q;
+    int32_t v = 128 + out;
+    if (v < 0) {
+        return 0u;
+    }
+    if (v > 255) {
+        return 255u;
+    }
+    return (uint8_t)v;
 }
 
 /*
@@ -168,6 +213,9 @@ static void v4_on_input_tick(uint8_t rep[10]) {
         st->asst_moved = 0u;
         st->combo_prev = 0u;
         st->batt_until_ms = 0u;
+        st->prev_combo_dpad = 8u;
+        st->prev_combo_btns = 0u;
+        st->prev_combo_menu = 0u;
     }
     st->last_input_ms = now;
 
@@ -203,20 +251,120 @@ static void v4_on_input_tick(uint8_t rep[10]) {
         if (dx < -28 || dx > 28 || dy < -28 || dy > 28) {
             st->asst_moved = 1u;
         }
-        /* Halve right-stick sensitivity cleanly around center 128 */
+        /* Halve right-stick sensitivity cleanly around center 128 (Sniper Mode) */
         rep[6] = (uint8_t)(128 + (dx / 2));
         rep[7] = (uint8_t)(128 + (dy / 2));
+
+        /* Assistant + D-Pad: Up/Down = Rumble Intensity, Left/Right = Stick Curve */
+        uint8_t dpad = rep[1] & 0x0fu;
+        if (dpad != 8u && dpad != st->prev_combo_dpad) {
+            st->asst_moved = 1u;
+            force_led = 1u;
+            if (dpad == 0u) {
+                /* D-Pad Up: louder rumble */
+                if (st->rumble_level > 0u) st->rumble_level--;
+                switch (st->rumble_level) {
+                    case 0u: v4_trigger_fb(st, now, 0u, 0u, 220u); break;
+                    case 1u: v4_trigger_fb(st, now, 0u, 220u, 0u); break;
+                    case 2u: v4_trigger_fb(st, now, 0u, 90u, 0u);  break;
+                    default: v4_trigger_fb(st, now, 180u, 0u, 0u); break;
+                }
+            } else if (dpad == 4u) {
+                /* D-Pad Down: quieter/off rumble */
+                if (st->rumble_level < 3u) st->rumble_level++;
+                switch (st->rumble_level) {
+                    case 0u: v4_trigger_fb(st, now, 0u, 0u, 220u); break;
+                    case 1u: v4_trigger_fb(st, now, 0u, 220u, 0u); break;
+                    case 2u: v4_trigger_fb(st, now, 0u, 90u, 0u);  break;
+                    default: v4_trigger_fb(st, now, 180u, 0u, 0u); break;
+                }
+            } else if (dpad == 6u || dpad == 2u) {
+                /* D-Pad Left/Right: cycle stick curve (Linear -> Smooth -> Aggressive) */
+                st->stick_curve = (uint8_t)((st->stick_curve + 1u) % 3u);
+                switch (st->stick_curve) {
+                    case 0u: v4_trigger_fb(st, now, 0u, 0u, 180u);   break;
+                    case 1u: v4_trigger_fb(st, now, 0u, 200u, 0u);   break;
+                    default: v4_trigger_fb(st, now, 200u, 140u, 0u); break;
+                }
+            }
+        }
+        st->prev_combo_dpad = dpad;
+        if (dpad != 8u) {
+            rep[1] = (uint8_t)(rep[1] & 0xf0u) | 8u;
+        }
+
+        /* Assistant + A/B/X/Y/LB/RB: toggle Hardware Turbo; Assistant + L3/R3 (0x01): clear all */
+        uint8_t cur_btns = rep[3] & 0x7fu;
+        uint8_t rising_btns = (uint8_t)(cur_btns & (uint8_t)~st->prev_combo_btns);
+        if (rising_btns != 0u) {
+            st->asst_moved = 1u;
+            force_led = 1u;
+            if (rising_btns & 0x01u) {
+                st->turbo_mask = 0u;
+                v4_trigger_fb(st, now, 0u, 70u, 0u);
+            } else {
+                uint8_t face = rising_btns & 0x7eu;
+                st->turbo_mask ^= face;
+                if (st->turbo_mask & face) {
+                    v4_trigger_fb(st, now, 200u, 0u, 180u);
+                } else {
+                    v4_trigger_fb(st, now, 0u, 70u, 0u);
+                }
+            }
+        }
+        st->prev_combo_btns = cur_btns;
+        rep[3] &= (uint8_t)~0x7fu;
+
+        /* Assistant + Menu (≡): toggle Xbox <-> Nintendo A/B & X/Y layout swap */
+        uint8_t cur_menu = (rep[2] & 0x20u) ? 1u : 0u;
+        if (cur_menu && !st->prev_combo_menu) {
+            st->nintendo_swap ^= 1u;
+            st->asst_moved = 1u;
+            force_led = 1u;
+            if (st->nintendo_swap) {
+                v4_trigger_fb(st, now, 210u, 160u, 0u);
+            } else {
+                v4_trigger_fb(st, now, 0u, 0u, 200u);
+            }
+        }
+        st->prev_combo_menu = cur_menu;
+        rep[2] &= (uint8_t)~0x20u;
     } else if (!asst && st->asst_prev) {
         uint32_t held_ms = now - st->asst_down_ms;
         if (held_ms < 280u && !st->asst_moved) {
             st->led_mode = (uint8_t)((st->led_mode + 1u) & 3u);
-            st->feedback_until_ms = now + 260u;
-            if (st->feedback_until_ms == 0u) {
-                st->feedback_until_ms = 1u;
+            switch (st->led_mode) {
+                case 0u: v4_trigger_fb(st, now, 0u, 0u, 180u);   break; /* Standard White */
+                case 1u: v4_trigger_fb(st, now, 210u, 210u, 0u); break; /* Rumble+Trigger */
+                case 2u: v4_trigger_fb(st, now, 220u, 0u, 0u);   break; /* Rumble-Only */
+                default: v4_trigger_fb(st, now, 0u, 64u, 0u);    break; /* Stealth Off */
             }
-            st->batt_until_ms = 0u;
-            st->led_initialized = 0u;
             force_led = 1u;
+        }
+    }
+    if (!asst) {
+        st->prev_combo_dpad = 8u;
+        st->prev_combo_btns = 0u;
+        st->prev_combo_menu = 0u;
+
+        /* Active gameplay transforms: Stick Curve, Layout Swap, Hardware Turbo */
+        if (st->stick_curve != 0u) {
+            rep[4] = v4_apply_curve(rep[4], st->stick_curve);
+            rep[5] = v4_apply_curve(rep[5], st->stick_curve);
+            rep[6] = v4_apply_curve(rep[6], st->stick_curve);
+            rep[7] = v4_apply_curve(rep[7], st->stick_curve);
+        }
+        if (st->nintendo_swap) {
+            uint8_t b = rep[3];
+            uint8_t swapped = b & (uint8_t)~0x78u;
+            if (b & 0x40u) swapped |= 0x20u; /* A -> B */
+            if (b & 0x20u) swapped |= 0x40u; /* B -> A */
+            if (b & 0x10u) swapped |= 0x08u; /* X -> Y */
+            if (b & 0x08u) swapped |= 0x10u; /* Y -> X */
+            rep[3] = swapped;
+        }
+        if (st->turbo_mask != 0u && ((now >> 5) & 1u) != 0u) {
+            rep[3] &= (uint8_t)~st->turbo_mask;
         }
     }
     st->asst_prev = asst;
@@ -291,13 +439,10 @@ static void v4_on_input_tick(uint8_t rep[10]) {
             }
         }
     } else if (st->feedback_until_ms != 0u && (int32_t)(now - st->feedback_until_ms) < 0) {
-        /* Brief 260ms mode-switch visual confirmation */
-        switch (st->led_mode) {
-            case 0u: out_r = 0u;   out_a = 0u;   out_w = 180u; break; /* Standard White: Clean White */
-            case 1u: out_r = 210u; out_a = 210u; out_w = 0u;   break; /* Rumble+Trigger: Red+Amber */
-            case 2u: out_r = 220u; out_a = 0u;   out_w = 0u;   break; /* Rumble-Only: Pure Red */
-            default: out_r = 0u;   out_a = 64u;  out_w = 0u;   break; /* Stealth Off: Brief dim Amber */
-        }
+        /* Brief 260ms visual confirmation for LED mode / feature toggles */
+        out_r = st->fb_r;
+        out_a = st->fb_a;
+        out_w = st->fb_w;
     } else {
         st->feedback_until_ms = 0u;
         switch (st->led_mode) {
@@ -381,6 +526,28 @@ void battery_poll_v4(void *batt_srv) {
         v4_battery_color(120u, &cr, &ca, &cw, (uint8_t *)0);
         fw_led_set_solid(cr, ca, cw);
     }
+}
+
+/* Hook at 0x60058b7a & 0x600df4b6 (replacing bl 0x60058aa8): scale rumble motor intensity */
+uint32_t haptics_set_v4(const uint8_t *buf, uint32_t len) {
+    if (buf && len >= 4u) {
+        const volatile v4_state_t *st = (const volatile v4_state_t *)V4_STATE_ADDR;
+        if (st->magic == V4_MAGIC && st->rumble_level != 0u) {
+            static const uint8_t gains[4] = { 255u, 153u, 77u, 0u };
+            uint32_t gain = gains[st->rumble_level & 3u];
+            uint32_t m_left  = (uint32_t)buf[0] | ((uint32_t)buf[1] << 8);
+            uint32_t m_right = (uint32_t)buf[2] | ((uint32_t)buf[3] << 8);
+            m_left  = (m_left  * gain) / 255u;
+            m_right = (m_right * gain) / 255u;
+            uint8_t scaled[4];
+            scaled[0] = (uint8_t)(m_left & 0xffu);
+            scaled[1] = (uint8_t)((m_left >> 8) & 0xffu);
+            scaled[2] = (uint8_t)(m_right & 0xffu);
+            scaled[3] = (uint8_t)((m_right >> 8) & 0xffu);
+            return ((fw_haptics_set_fn)FW_HAPTICS_SET_ADDR)(scaled, len);
+        }
+    }
+    return ((fw_haptics_set_fn)FW_HAPTICS_SET_ADDR)(buf, len);
 }
 
 /* Stack proxy vtable callback for reusing v2.3-final's exact BLE Xbox report packer */

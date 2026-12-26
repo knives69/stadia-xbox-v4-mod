@@ -62,11 +62,18 @@ Reads the live BQ2742x fuel-gauge percentage directly from the controller:
 | **15–39 %** | **Orange / Amber** |
 | **0–14 %** | **Red** *(gently pulsing on combo check)* |
 
-### 4. Both Unused Buttons Repurposed
+### 4. Both Unused Buttons Repurposed + Pro Hardware Combos
 - **Capture** → **Xbox Share** (over BLE)
 - **Capture + Assistant** → **Show Battery Level Color** (2.5s)
-- **Google Assistant (Hold)** → **Sniper / Precision Mode** (halves right-stick sensitivity to **50%** while held)
 - **Google Assistant (Short Tap < 280 ms)** → **Cycles the 4 LED modes**
+- **Google Assistant (Hold)** → **Sniper / Precision Mode** (halves right-stick sensitivity to **50%** while held)
+- **Assistant + D-Pad Up / Down** → **Rumble Intensity** (`100%` White / `60%` Amber / `30%` Dim Amber / `0% OFF` Red)
+- **Assistant + D-Pad Left / Right** → **Stick Sensitivity Curve** (`Linear` White / `Smooth` Amber / `Aggressive` Red+Amber)
+- **Assistant + A / B / X / Y / LB / RB** → **Toggle Hardware Turbo** (~15.6 Hz, Red+White = ON / Dim Amber = OFF)
+- **Assistant + L3 / R3** → **Clear all Turbo buttons** (Dim Amber)
+- **Assistant + Menu (`≡`)** → **Swap Layout Xbox ↔ Nintendo** (`A↔B` & `X↔Y`, White = Xbox / Red+Amber = Nintendo)
+
+*(Note: All combo inputs are suppressed from the host while `Assistant` is held so they never trigger accidental actions in-game. Rumble, curve, layout, and turbo settings persist across BLE reconnects and reset on full power cycle.)*
 
 ---
 
@@ -101,8 +108,8 @@ Optional custom deadzones (no compiler required):
 python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.5-mod.bin --stick-dz 7.5 --trigger-dz 3.0
 ```
 Verified output SHA-256 hashes (default `6.0%` / `2.5%` deadzones):
-- **Default (`v4.5.1`):** `0f2dad7289cfa70d3d1c4d4b98130326cf7fff843889e6f3883b9a190dd01c4a`
-- **Tesla (`--keep-service-changed`):** `0b75869ccf2695b36508e0277c9a526356b6257b5033a429636559509bdc0126`
+- **Default (`v4.5.1` + Pro combos):** `62e79748f68df5ddcd71386a1702668bbed352a0b8818ac34eb11226936e4e56`
+- **Tesla (`--keep-service-changed`):** `d10613ba3a84263cc9ebb466500ca5ac0b82473ba623c10f0c7946107003d135`
 
 ### Step 2 — Enter SDP Mode
 1. **Unplug** the controller and make sure it is **powered off** *(hold the Stadia button for ~4 seconds if needed)*.

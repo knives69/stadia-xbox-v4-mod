@@ -71,7 +71,7 @@ def main():
         run([
             "arm-none-eabi-ld", "-T", ld_scr, "--gc-sections",
             "-u", "ble_send_input_v4", "-u", "usb_send_input_v4",
-            "-u", "led_set_solid_v4", "-u", "battery_poll_v4",
+            "-u", "led_set_solid_v4", "-u", "battery_poll_v4", "-u", "haptics_set_v4",
             "--no-warn-rwx-segments", "-o", elf, s_obj, c_obj,
         ])
 
@@ -109,6 +109,8 @@ def main():
     patch(0x00c480, struct.pack("<I", 0x60142281), struct.pack("<I", syms["usb_send_input_v4"] | 1), "USB input")
     patch(0x097c94, bytes.fromhex("01f061f8"), encode_thumb_bl(0x600d7c94, syms["led_set_solid_v4"]), "Off-state Charging LED tint")
     patch(0x01acfa, bytes.fromhex("25f069f9"), encode_thumb_bl(0x6005acfa, syms["battery_poll_v4"]), "Battery poll Charging LED refresh")
+    patch(0x018b7a, bytes.fromhex("fff795ff"), encode_thumb_bl(0x60058b7a, syms["haptics_set_v4"]), "Haptics set hook 1 (rumble gain)")
+    patch(0x09f4b6, bytes.fromhex("79f7f7fa"), encode_thumb_bl(0x600df4b6, syms["haptics_set_v4"]), "Haptics set hook 2 (rumble gain)")
     patch(0x0294e8, bytes.fromhex("23f04003"), bytes.fromhex("23f00803"), "ADV_IND 0x1812 + Flags")
     patch(0x029468, bytes.fromhex("23f00203"), encode_thumb_bl(0x60069468, syms["scan_rsp_mask_fix"]), "SCAN_RSP mask")
     patch(0x040f10, bytes.fromhex("fff7a6ff"), encode_thumb_bl(0x60080f10, syms["scan_rsp_patch"]), "SCAN_RSP name")
