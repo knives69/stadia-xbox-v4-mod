@@ -18,84 +18,93 @@ import struct
 import sys
 
 V23_FINAL_SHA256 = "50f9bbc3decbc805a8912b709b20ef839e2ec90b769bdc4c2ec40b1aa01e421e"
-DEFAULT_OUT_SHA256 = "62e79748f68df5ddcd71386a1702668bbed352a0b8818ac34eb11226936e4e56"
-TESLA_OUT_SHA256 = "d10613ba3a84263cc9ebb466500ca5ac0b82473ba623c10f0c7946107003d135"
+DEFAULT_OUT_SHA256 = "8c3e896fda7431eb288d6cb3db573acbc8c5cc1fb431834e4571b4befb3f1bb8"
+TESLA_OUT_SHA256 = "85f4bdaf38f089f5f18412e8e37884b5f342f3258cd55c778f104fd831120158"
 PAYLOAD_OFF = 0x106120
 
-# Compiled open-source Thumb-2 payload from src/stadia_v4_mod.c + src/stadia_v4_stubs.s (3076 bytes)
+# Compiled open-source Thumb-2 payload from src/stadia_v4_mod.c + src/stadia_v4_stubs.s (3516 bytes)
 PAYLOAD_B64 = (
-    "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"
+    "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"
 )
 
 # Fixed binary hooks & BLE/GATT/QoL patches (file_offset, expected_hex, replacement_hex, description)
 FIXED_PATCHES = [
-    (0x00c1d8, "b1231460",     "f1641460",     "BLE SendInput -> ble_send_input_v4"),
-    (0x00c480, "81221460",     "696c1460",     "USB SendInput -> usb_send_input_v4"),
-    (0x097c94, "01f061f8",     "6ef0d6fa",     "Off-state Charging LED -> led_set_solid_v4"),
-    (0x01acfa, "25f069f9",     "ebf07ffb",     "Battery poll Charging LED -> battery_poll_v4"),
-    (0x018b7a, "fff795ff",     "edf079fc",     "Haptics set hook 1 -> haptics_set_v4 (rumble gain)"),
-    (0x09f4b6, "79f7f7fa",     "66f0dbff",     "Haptics set hook 2 -> haptics_set_v4 (rumble gain)"),
+    (0x00c1d8, "b1231460",     "89661460",     "BLE SendInput -> ble_send_input_v4"),
+    (0x00c480, "81221460",     "216e1460",     "USB SendInput -> usb_send_input_v4"),
+    (0x097c94, "01f061f8",     "6ef0d4fa",     "Off-state Charging LED -> led_set_solid_v4"),
+    (0x01acfa, "25f069f9",     "ebf07dfb",     "Battery poll Charging LED -> battery_poll_v4"),
+    (0x018b7a, "fff795ff",     "edf077fc",     "Haptics set hook 1 -> haptics_set_v4 (USB rumble gain)"),
+    (0x09f4b6, "79f7f7fa",     "66f0d9ff",     "Haptics set hook 2 -> haptics_set_v4 (USB rumble gain)"),
+    (0x04144c, "21251460",     "e1641460",     "BLE rumble + Studio Control (0xA5/0xA6 0x5A) -> ble_rumble_v4"),
     (0x0294e8, "23f04003",     "23f00803",     "ADV_IND: keep 0x1812 HID UUID + Flags, strip TxPower"),
-    (0x029468, "23f00203",     "dcf08dfe",     "SCAN_RSP: strip Flags, TxPower, duplicate Appearance"),
-    (0x040f10, "fff7a6ff",     "c5f022f9",     "SCAN_RSP: set name 'Xbox Wireless Controller'"),
+    (0x029468, "23f00203",     "dcf08bfe",     "SCAN_RSP: strip Flags, TxPower, duplicate Appearance"),
+    (0x040f10, "fff7a6ff",     "c5f020f9",     "SCAN_RSP: set name 'Xbox Wireless Controller'"),
     (0x041034, "2846",         "2de0",         "GAP 0x2A00: skip -XXXX suffix"),
     (0x0410b0, "07631260",     "20611460",     "GAP 0x2A00: name -> 'Xbox Wireless Controller'"),
-    (0x041144, "7760dcf77dfc", "00bfc5f016f8", "ADV_IND: omit name, add MS Mfr Data 06 FF 06 00 03 00 80"),
+    (0x041144, "7760dcf77dfc", "00bfc5f014f8", "ADV_IND: omit name, add MS Mfr Data 06 FF 06 00 03 00 80"),
     (0x041c28, "1a651260",     "3c611460",     "DIS 0x2A29 Manufacturer -> 'Microsoft'"),
-    (0x041ae4, "c4f81431",     "c4f056fb",     "DIS 0x2A24 Model Number -> '1914'"),
+    (0x041ae4, "c4f81431",     "c4f054fb",     "DIS 0x2A24 Model Number -> '1914'"),
     (0x0cb22c, "08",           "0c",           "GATT 0x2A4C HID Control Point -> Write | WriteNoRsp"),
     (0x0cb31c, "0a",           "0e",           "GATT 0x2A4E Protocol Mode -> Read | Write | WriteNoRsp"),
     (0x0c40c8, "88130000",     "d0070000",     "KVS JoyEndDzMilli: 5.0% -> 2.0%"),
@@ -106,7 +115,7 @@ FIXED_PATCHES = [
 
 # Optional reconnect fixes (both enabled by default; Tesla needs suppress_service_changed=False)
 CONNECT_ONLY_ADV_PATCH = (
-    0x0412a2, "80f0dbf9", "c4f07bff",
+    0x0412a2, "80f0dbf9", "c4f079ff",
     "Connect-only ADV/SCAN_RSP fix (Issue #2 by audioslayer)"
 )
 

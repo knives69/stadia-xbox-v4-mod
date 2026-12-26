@@ -7,6 +7,7 @@
 #define FW_HAPTICS_SET_ADDR     0x60058aa9u
 #define V23_USB_SEND_INPUT_ADDR 0x60142281u
 #define V23_BLE_SEND_INPUT_ADDR 0x601423b1u
+#define V23_BLE_RUMBLE_ADDR     0x60142521u
 
 #define LP5562_OBJ_ADDR         0x2000a7c4u
 #define HAPTICS_MOTORS_ADDR     0x2001a430u
@@ -22,7 +23,13 @@ typedef uint32_t (*fw_led_set_solid_fn)(void *lp5562, uint32_t r, uint32_t a, ui
 typedef void     (*fw_batt_update_fn)(void *batt_srv);
 typedef uint32_t (*fw_haptics_set_fn)(const uint8_t *buf, uint32_t len);
 typedef uint32_t (*v23_usb_send_fn)(void *handle, uint32_t ep, const uint8_t *data, uint32_t len);
+typedef struct {
+    const uint8_t *data;
+    uint32_t len;
+} ble_out_report_t;
+
 typedef uint32_t (*v23_ble_send_fn)(void *hid_srv, void *report_obj);
+typedef uint32_t (*v23_ble_rumble_fn)(void *ctx, const ble_out_report_t *rep);
 
 typedef const uint8_t *(*report_get_fn)(void *self, uint32_t *out_len);
 
@@ -51,7 +58,7 @@ typedef struct {
     uint8_t  asst_prev;
     uint8_t  asst_moved;
     uint8_t  combo_prev;
-    uint8_t  rumble_level;     /* 0=100%, 1=60%, 2=30%, 3=0% (OFF) */
+    uint8_t  rumble_gain;      /* 0..100 percent global rumble gain (default 100) */
     uint8_t  stick_curve;      /* 0=Linear, 1=Smooth (50/50), 2=Aggressive (Quadratic) */
     uint8_t  nintendo_swap;    /* 0=Xbox (A/B/X/Y), 1=Nintendo (B/A/Y/X) */
     uint8_t  turbo_mask;       /* Bitmask over rep[3] & 0x7e (A/B/X/Y/LB/RB) */
@@ -159,6 +166,7 @@ static v4_state_t *get_state(uint32_t now) {
         st->last_r = 0xffu;
         st->last_a = 0xffu;
         st->last_w = 0xffu;
+        st->rumble_gain = 100u;
         st->prev_combo_dpad = 8u;
     }
     return st;
@@ -261,23 +269,15 @@ static void v4_on_input_tick(uint8_t rep[10]) {
             st->asst_moved = 1u;
             force_led = 1u;
             if (dpad == 0u) {
-                /* D-Pad Up: louder rumble */
-                if (st->rumble_level > 0u) st->rumble_level--;
-                switch (st->rumble_level) {
-                    case 0u: v4_trigger_fb(st, now, 0u, 0u, 220u); break;
-                    case 1u: v4_trigger_fb(st, now, 0u, 220u, 0u); break;
-                    case 2u: v4_trigger_fb(st, now, 0u, 90u, 0u);  break;
-                    default: v4_trigger_fb(st, now, 180u, 0u, 0u); break;
-                }
+                /* D-Pad Up: louder rumble (step 0 -> 30 -> 60 -> 100) */
+                if (st->rumble_gain < 30u)      { st->rumble_gain = 30u;  v4_trigger_fb(st, now, 0u, 90u, 0u);  }
+                else if (st->rumble_gain < 60u) { st->rumble_gain = 60u;  v4_trigger_fb(st, now, 0u, 220u, 0u); }
+                else                            { st->rumble_gain = 100u; v4_trigger_fb(st, now, 0u, 0u, 220u); }
             } else if (dpad == 4u) {
-                /* D-Pad Down: quieter/off rumble */
-                if (st->rumble_level < 3u) st->rumble_level++;
-                switch (st->rumble_level) {
-                    case 0u: v4_trigger_fb(st, now, 0u, 0u, 220u); break;
-                    case 1u: v4_trigger_fb(st, now, 0u, 220u, 0u); break;
-                    case 2u: v4_trigger_fb(st, now, 0u, 90u, 0u);  break;
-                    default: v4_trigger_fb(st, now, 180u, 0u, 0u); break;
-                }
+                /* D-Pad Down: quieter/off rumble (step 100 -> 60 -> 30 -> 0) */
+                if (st->rumble_gain > 60u)      { st->rumble_gain = 60u;  v4_trigger_fb(st, now, 0u, 220u, 0u); }
+                else if (st->rumble_gain > 30u) { st->rumble_gain = 30u;  v4_trigger_fb(st, now, 0u, 90u, 0u);  }
+                else                            { st->rumble_gain = 0u;   v4_trigger_fb(st, now, 180u, 0u, 0u); }
             } else if (dpad == 6u || dpad == 2u) {
                 /* D-Pad Left/Right: cycle stick curve (Linear -> Smooth -> Aggressive) */
                 st->stick_curve = (uint8_t)((st->stick_curve + 1u) % 3u);
@@ -528,17 +528,16 @@ void battery_poll_v4(void *batt_srv) {
     }
 }
 
-/* Hook at 0x60058b7a & 0x600df4b6 (replacing bl 0x60058aa8): scale rumble motor intensity */
+/* Hook at 0x60058b7a & 0x600df4b6 (replacing bl 0x60058aa8): scale USB rumble motor intensity */
 uint32_t haptics_set_v4(const uint8_t *buf, uint32_t len) {
     if (buf && len >= 4u) {
         const volatile v4_state_t *st = (const volatile v4_state_t *)V4_STATE_ADDR;
-        if (st->magic == V4_MAGIC && st->rumble_level != 0u) {
-            static const uint8_t gains[4] = { 255u, 153u, 77u, 0u };
-            uint32_t gain = gains[st->rumble_level & 3u];
+        if (st->magic == V4_MAGIC && st->rumble_gain < 100u) {
+            uint32_t gain = st->rumble_gain;
             uint32_t m_left  = (uint32_t)buf[0] | ((uint32_t)buf[1] << 8);
             uint32_t m_right = (uint32_t)buf[2] | ((uint32_t)buf[3] << 8);
-            m_left  = (m_left  * gain) / 255u;
-            m_right = (m_right * gain) / 255u;
+            m_left  = (m_left  * gain) / 100u;
+            m_right = (m_right * gain) / 100u;
             uint8_t scaled[4];
             scaled[0] = (uint8_t)(m_left & 0xffu);
             scaled[1] = (uint8_t)((m_left >> 8) & 0xffu);
@@ -548,6 +547,55 @@ uint32_t haptics_set_v4(const uint8_t *buf, uint32_t len) {
         }
     }
     return ((fw_haptics_set_fn)FW_HAPTICS_SET_ADDR)(buf, len);
+}
+
+/*
+ * Hook at 0x6008144c (replacing fn ptr 0x60142521):
+ *   1) 0xA5 0x5A [ledMode] [rumbleGain 0..100] [stickCurve 0..2] [layoutSwap 0..1] [turboMask|0xFF=keep] [xor^0x5A]
+ *      -> Updates live firmware settings from Stadia Studio TV app over standard Xbox BLE 0x2A4D output report!
+ *   2) 0xA6 0x5A [0] [left 0..100] [right 0..100] [0] [0] [xor^0x5A]
+ *      -> Direct dual-motor test pulse bypassing rumble_gain so Studio Rumble Test works at any gain setting.
+ *   3) Normal Xbox BLE rumble (8 bytes): scales left/right motors by st->rumble_gain / 100.
+ */
+uint32_t ble_rumble_v4(void *ctx, const ble_out_report_t *rep) {
+    if (rep && rep->data && rep->len == 8u) {
+        const uint8_t *d = rep->data;
+        if (d[1] == 0x5au && (d[0] == 0xa5u || d[0] == 0xa6u)) {
+            uint8_t csum = (uint8_t)(d[2] ^ d[3] ^ d[4] ^ d[5] ^ d[6] ^ 0x5au);
+            if (csum == d[7]) {
+                if (d[0] == 0xa5u) {
+                    uint32_t now = fw_get_ms();
+                    v4_state_t *st = get_state(now);
+                    if (d[2] <= 3u)   st->led_mode      = d[2];
+                    if (d[3] <= 100u) st->rumble_gain   = d[3];
+                    if (d[4] <= 2u)   st->stick_curve   = d[4];
+                    if (d[5] <= 1u)   st->nintendo_swap = d[5];
+                    if (d[6] != 0xffu) st->turbo_mask   = (uint8_t)(d[6] & 0x7eu);
+                    v4_trigger_fb(st, now, 0u, 140u, 200u);
+                    return 0u;
+                } else {
+                    uint8_t l = (d[3] > 100u) ? 100u : d[3];
+                    uint8_t r = (d[4] > 100u) ? 100u : d[4];
+                    uint8_t pulse[8] = { 0x03u, 0u, 0u, l, r, 0xffu, 0u, 0u };
+                    ble_out_report_t proxy = { pulse, 8u };
+                    return ((v23_ble_rumble_fn)V23_BLE_RUMBLE_ADDR)(ctx, &proxy);
+                }
+            }
+        }
+        const volatile v4_state_t *st = (const volatile v4_state_t *)V4_STATE_ADDR;
+        if (st->magic == V4_MAGIC && st->rumble_gain < 100u) {
+            uint32_t gain = st->rumble_gain;
+            uint8_t scaled[8];
+            for (uint32_t i = 0; i < 8u; i++) {
+                scaled[i] = d[i];
+            }
+            scaled[3] = (uint8_t)(((uint32_t)d[3] * gain) / 100u);
+            scaled[4] = (uint8_t)(((uint32_t)d[4] * gain) / 100u);
+            ble_out_report_t proxy = { scaled, 8u };
+            return ((v23_ble_rumble_fn)V23_BLE_RUMBLE_ADDR)(ctx, &proxy);
+        }
+    }
+    return ((v23_ble_rumble_fn)V23_BLE_RUMBLE_ADDR)(ctx, rep);
 }
 
 /* Stack proxy vtable callback for reusing v2.3-final's exact BLE Xbox report packer */

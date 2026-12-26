@@ -108,8 +108,8 @@ Optional custom deadzones (no compiler required):
 python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.5-mod.bin --stick-dz 7.5 --trigger-dz 3.0
 ```
 Verified output SHA-256 hashes (default `6.0%` / `2.5%` deadzones):
-- **Default (`v4.5.1` + Pro combos):** `62e79748f68df5ddcd71386a1702668bbed352a0b8818ac34eb11226936e4e56`
-- **Tesla (`--keep-service-changed`):** `d10613ba3a84263cc9ebb466500ca5ac0b82473ba623c10f0c7946107003d135`
+- **Default (`v4.6-studio`):** `8c3e896fda7431eb288d6cb3db573acbc8c5cc1fb431834e4571b4befb3f1bb8`
+- **Tesla (`--keep-service-changed`):** `85f4bdaf38f089f5f18412e8e37884b5f342f3258cd55c778f104fd831120158`
 
 ### Step 2 — Enter SDP Mode
 1. **Unplug** the controller and make sure it is **powered off** *(hold the Stadia button for ~4 seconds if needed)*.
@@ -145,7 +145,7 @@ python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.5-mod.bin
 python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.5-tesla-mod.bin --keep-service-changed
 ```
 All C and Thumb-2 assembly sources are in [`src/`](src/):
-- `src/stadia_v4_mod.c` — LED engine, Sniper mode, Assistant tap/hold state machine, BLE/USB input hooks, hardware Turbo, stick curves, rumble gain, and Xbox ↔ Nintendo layout swap
+- `src/stadia_v4_mod.c` — LED engine, Sniper mode, Assistant tap/hold state machine, BLE/USB input hooks, hardware Turbo, stick curves, USB+BLE rumble gain, Xbox ↔ Nintendo layout swap, and `0xA5/0xA6 0x5A` Studio BLE control channel
 - `src/stadia_v4_stubs.s` — BLE `ADV_IND` / `SCAN_RSP` / Connect-Only ADV / DIS hooks & strings
 - `src/link.ld` — Linker script targeting free flash space at `0x60146120`
 
@@ -154,7 +154,7 @@ All C and Thumb-2 assembly sources are in [`src/`](src/):
 ## Credits & Disclaimer
 - Base Xbox firmware & Windows tools: [`wxl0055/stadia-xbox-controller-firmware`](https://github.com/wxl0055/stadia-xbox-controller-firmware), [`wxl0055/stadia-fuse-tool`](https://github.com/wxl0055/stadia-fuse-tool), [`wxl0055/stadia-xbox-flasher`](https://github.com/wxl0055/stadia-xbox-flasher)
 - Android 12 / Android TV BLE reconnect fix (PR #1): [`@knives69`](https://github.com/knives69)
-- Hardware Turbo, stick sensitivity curves, rumble intensity scaling (`haptics_set_v4`), and Xbox ↔ Nintendo layout swap: [`@knives69`](https://github.com/knives69) *(feature ideas inspired by [`wizardwiener/StadiaRumble`](https://github.com/wizardwiener/StadiaRumble), implemented from scratch in ARM Thumb-2 C)*
+- Hardware Turbo, stick sensitivity curves, USB+BLE rumble intensity scaling (`haptics_set_v4` + `ble_rumble_v4`), Xbox ↔ Nintendo layout swap, and `0xA5/0xA6 0x5A` Studio BLE control protocol: [`@knives69`](https://github.com/knives69) *(feature ideas inspired by [`wizardwiener/StadiaRumble`](https://github.com/wizardwiener/StadiaRumble), implemented from scratch in ARM Thumb-2 C)*
 - Tesla connect-only advertising reconnect fix (Issue #2): [`@audioslayer`](https://github.com/audioslayer)
 - Stock firmware archive used for reverse-engineering reference: [`uchks/StadiaFW`](https://github.com/uchks/StadiaFW)
 - Our original patcher & C/ASM source code in this repository is MIT-licensed. The underlying `v2.3-final.bin` firmware remains subject to its own non-commercial license and is not redistributed here. Flashing custom firmware is at your own risk.
