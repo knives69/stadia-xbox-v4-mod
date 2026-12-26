@@ -145,7 +145,7 @@ python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.5-mod.bin
 python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.5-tesla-mod.bin --keep-service-changed
 ```
 All C and Thumb-2 assembly sources are in [`src/`](src/):
-- `src/stadia_v4_mod.c` — LED engine, Sniper mode, Assistant tap/hold state machine, BLE/USB input hooks
+- `src/stadia_v4_mod.c` — LED engine, Sniper mode, Assistant tap/hold state machine, BLE/USB input hooks, hardware Turbo, stick curves, rumble gain, and Xbox ↔ Nintendo layout swap
 - `src/stadia_v4_stubs.s` — BLE `ADV_IND` / `SCAN_RSP` / Connect-Only ADV / DIS hooks & strings
 - `src/link.ld` — Linker script targeting free flash space at `0x60146120`
 
@@ -154,6 +154,7 @@ All C and Thumb-2 assembly sources are in [`src/`](src/):
 ## Credits & Disclaimer
 - Base Xbox firmware & Windows tools: [`wxl0055/stadia-xbox-controller-firmware`](https://github.com/wxl0055/stadia-xbox-controller-firmware), [`wxl0055/stadia-fuse-tool`](https://github.com/wxl0055/stadia-fuse-tool), [`wxl0055/stadia-xbox-flasher`](https://github.com/wxl0055/stadia-xbox-flasher)
 - Android 12 / Android TV BLE reconnect fix (PR #1): [`@knives69`](https://github.com/knives69)
+- Hardware Turbo, stick sensitivity curves, rumble intensity scaling (`haptics_set_v4`), and Xbox ↔ Nintendo layout swap: [`@knives69`](https://github.com/knives69) *(feature ideas inspired by [`wizardwiener/StadiaRumble`](https://github.com/wizardwiener/StadiaRumble), implemented from scratch in ARM Thumb-2 C)*
 - Tesla connect-only advertising reconnect fix (Issue #2): [`@audioslayer`](https://github.com/audioslayer)
 - Stock firmware archive used for reverse-engineering reference: [`uchks/StadiaFW`](https://github.com/uchks/StadiaFW)
 - Our original patcher & C/ASM source code in this repository is MIT-licensed. The underlying `v2.3-final.bin` firmware remains subject to its own non-commercial license and is not redistributed here. Flashing custom firmware is at your own risk.
